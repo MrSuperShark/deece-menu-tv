@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gordon Commons</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #111; color: #f2f2f2; font-family: Helvetica, Arial, sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; padding: 2.5vh 3vw; }
+  header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px solid #a6192e; padding-bottom: 1.5vh; }
+  h1 { font-size: 5.5vh; }
+  h1 small { font-size: 3vh; color: #bbb; font-weight: normal; margin-left: 1vw; }
+  .now { padding: .2vh 1vw; background: #a6192e; border-radius: 1vh; font-size: 2.4vh; vertical-align: middle; margin-left: 1vw; }
+  #clock { font-size: 4.5vh; color: #ccc; }
+  main { flex: 1; columns: 3; column-gap: 3vw; padding-top: 2vh; overflow: hidden; }
+  .station { break-inside: avoid; margin-bottom: 2.2vh; }
+  .station h2 { font-size: 2.6vh; color: #e8a0aa; text-transform: uppercase; letter-spacing: .1em; margin-bottom: .6vh; }
+  .station li { list-style: none; font-size: 2.6vh; line-height: 1.35; }
+  .tag { font-size: 1.6vh; padding: 0 .4vw; border-radius: .5vh; margin-left: .4vw; vertical-align: middle; background: #2e5e3a; }
+  footer { display: flex; justify-content: space-between; color: #888; font-size: 1.9vh; padding-top: 1vh; }
+  #dots span { display: inline-block; width: 1.2vh; height: 1.2vh; border-radius: 50%; background: #444; margin-left: .6vw; }
+  #dots span.on { background: #a6192e; }
+  .msg { font-size: 4vh; color: #aaa; margin-top: 20vh; text-align: center; column-span: all; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="meal">Gordon Commons</h1>
+  <div id="clock"></div>
+</header>
+<main id="menu"><p class="msg">Loading menu…</p></main>
+<footer><span id="updated"></span><span id="dots"></span></footer>
+<script>
+const ROTATE_SECONDS = 20;
+const SHORT = { "Vegetarian": "V", "Vegan": "VG", "Made without Gluten-Containing Ingredients": "GF" };
+let data = null, idx = 0;
+
+const mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const fmt = t => { let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + (m ? ":" + String(m).padStart(2, "0") : "") + ap; };
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function load() {
+  try {
+    const r = await fetch("menu.json?t=" + Date.now());
+    data = await r.json();
+  } catch (e) { /* keep showing the last menu */ }
+}
+
+function render() {
+  const menu = document.getElementById("menu");
+  if (!data || !data.meals.length) { menu.innerHTML = '<p class="msg">Gordon is closed today — no menu posted.</p>'; return; }
+  const meals = data.meals;
+  idx = idx % meals.length;
+  const meal = meals[idx];
+  const n = new Date(), cur = n.getHours() * 60 + n.getMinutes();
+  const open = cur >= mins(meal.start) && cur < mins(meal.end);
+  document.getElementById("meal").innerHTML = esc(meal.name) + `<small>${fmt(meal.start)} – ${fmt(meal.end)}</small>` + (open ? '<span class="now">OPEN NOW</span>' : "");
+  menu.innerHTML = meal.stations.map(s => `<div class="station"><h2>${esc(s.name)}</h2><ul>` +
+    s.items.map(i => "<li>" + esc(i.name) + i.tags.filter(t => SHORT[t]).map(t => `<span class="tag">${SHORT[t]}</span>`).join("") + "</li>").join("") +
+    "</ul></div>").join("");
+  document.getElementById("dots").innerHTML = meals.map((_, i) => `<span class="${i === idx ? "on" : ""}"></span>`).join("");
+  document.getElementById("updated").textContent = `Menu for ${data.date} · updated ${data.updated}`;
+}
+
+function tick() {
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+(async () => {
+  await load(); render(); tick();
+  setInterval(tick, 10000);
+  setInterval(() => { idx++; render(); }, ROTATE_SECONDS * 1000);
+  setInterval(load, 15 * 60 * 1000);                    // re-check for a new menu every 15 min
+  setInterval(() => location.reload(), 6 * 3600 * 1000); // full refresh every 6 h
+})();
+</script>
+</body>
+</html>
